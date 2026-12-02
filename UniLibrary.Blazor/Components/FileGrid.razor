@@ -5,10 +5,10 @@
 <div class="file-grid-wrapper">
     <div class="results-header">
         <h2>Результати пошуку</h2>
-        <p>Знайдено @FilteredBooks.Count книг</p>
+        <p>Знайдено @Books.Count книг</p>
     </div>
 
-    @if (FilteredBooks.Count == 0)
+    @if (Books.Count == 0)
     {
         <div class="catalog-empty-state">
             За вибраними фільтрами книг не знайдено.
@@ -17,7 +17,7 @@
     else
     {
         <div class="file-grid">
-            @foreach (var book in FilteredBooks)
+            @foreach (var book in Books)
             {
                 <div class="file-card">
                     <div class="file-card__top">
@@ -59,102 +59,6 @@
 
 @code {
     [Parameter] public List<Book> Books { get; set; } = [];
-    [Parameter] public CatalogFilters Filters { get; set; } = new();
-
-    private List<Book> FilteredBooks =>
-        Books
-            .Where(MatchesFilters)
-            .OrderBy(book => book.Title)
-            .ToList();
-
-    private bool MatchesFilters(Book book)
-    {
-        string query = Filters.SearchQuery?.Trim() ?? string.Empty;
-
-        if (!string.IsNullOrWhiteSpace(query) && !MatchesSearch(book, query))
-        {
-            return false;
-        }
-
-        if (Filters.SelectedFormats.Count > 0 && !Filters.SelectedFormats.Contains(GetFileFormat(book)))
-        {
-            return false;
-        }
-
-        if (Filters.SelectedYears.Count > 0 && !Filters.SelectedYears.Contains(book.PublicationYear.ToString()))
-        {
-            return false;
-        }
-
-        if (Filters.SelectedCategories.Count > 0 && !Filters.SelectedCategories.Contains(book.Category))
-        {
-            return false;
-        }
-
-        if (Filters.SelectedLanguages.Count > 0 && !Filters.SelectedLanguages.Contains(book.Language))
-        {
-            return false;
-        }
-
-        if (Filters.OnlyAvailable && !HasAvailableCopies(book))
-        {
-            return false;
-        }
-
-        if (Filters.OnlyDigital && !book.IsDigital)
-        {
-            return false;
-        }
-
-        if (Filters.OnlyPhysical && book.IsDigital)
-        {
-            return false;
-        }
-
-        if (Filters.OnlyRented && !HasActiveRentals(book))
-        {
-            return false;
-        }
-
-        if (Filters.OnlyWithFile && string.IsNullOrWhiteSpace(book.FileId))
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    private static bool MatchesSearch(Book book, string query)
-    {
-        return Contains(book.Title, query)
-            || Contains(book.Author, query)
-            || Contains(book.Isbn, query)
-            || Contains(book.Publisher, query)
-            || Contains(book.Category, query)
-            || Contains(book.Language, query)
-            || Contains(GetBookType(book), query)
-            || Contains(GetAvailabilityStatus(book), query)
-            || Contains(GetReturnStatus(book), query)
-            || (book.Tags?.Any(tag => Contains(tag, query)) ?? false);
-    }
-
-    private static bool Contains(string? source, string query)
-    {
-        return !string.IsNullOrWhiteSpace(source)
-            && source.Contains(query, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string GetFileFormat(Book book)
-    {
-        if (string.IsNullOrWhiteSpace(book.OriginalFileName))
-        {
-            return "Без файлу";
-        }
-
-        string extension = Path.GetExtension(book.OriginalFileName).Trim('.').ToUpperInvariant();
-        return string.IsNullOrWhiteSpace(extension) ? "Файл" : extension;
-    }
-
     private static string GetBookIcon(Book book)
     {
         return book.IsDigital ? "💾" : "📚";
@@ -177,28 +81,7 @@
             return "Доступна";
         }
 
-        return HasActiveRentals(book) ? "Всі копії зайняті" : "Недоступна";
-    }
-
-    private static string GetReturnStatus(Book book)
-    {
-        int activeCount = CountRentalsByStatus(book, RentalStatuses.Active);
-        return activeCount > 0 ? $"Видано: {activeCount}" : "—";
-    }
-
-    private static bool HasAvailableCopies(Book book)
-    {
-        return book.IsDigital || book.AvailableCopies > 0;
-    }
-
-    private static bool HasActiveRentals(Book book)
-    {
-        return book.Rentals?.Any(RentalUiHelper.IsActive) == true;
-    }
-
-    private static int CountRentalsByStatus(Book book, string status)
-    {
-        return book.Rentals?.Count(rental => string.Equals(rental.Status, status, StringComparison.OrdinalIgnoreCase)) ?? 0;
+        return book.ActiveRentalCount > 0 ? "Всі копії зайняті" : "Недоступна";
     }
 
     private static string ShowValue(string? value)

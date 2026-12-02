@@ -1,4 +1,5 @@
 @page "/books/create"
+@page "/books/{Id:int}/edit"
 
 @using Microsoft.AspNetCore.Components.Forms
 @using UniLibrary.Blazor.Helpers
@@ -9,15 +10,15 @@
 @inject NavigationManager Navigation
 @inject BookApiService BookApiService
 
-<PageTitle>Додати книгу</PageTitle>
+<PageTitle>@FormTitle</PageTitle>
 
 <div class="profile-page">
     <div class="profile-card">
         <div class="profile-page-header">
             <div class="profile-page-avatar admin-avatar">＋</div>
             <div>
-                <h1>Додати книгу</h1>
-                <p>Створення фізичної або цифрової книги для каталогу UniLibrary</p>
+                <h1>@FormTitle</h1>
+                <p>Картка книги в каталозі UniLib</p>
             </div>
         </div>
 
@@ -42,7 +43,7 @@ else if (!canManageBooks)
         Увійти
     </button>
 }
-else
+else if (formReady)
 {
     <EditForm class="form-stack" Model="BookModel" OnValidSubmit="HandleSubmit">
         <div class="mb-3">
@@ -159,7 +160,7 @@ else
         </div>
 
         <button class="btn btn-primary" type="submit" disabled="@IsSaving">
-            @(IsSaving ? "Збереження..." : "Додати книгу")
+            @(IsSaving ? "Збереження..." : "Зберегти")
         </button>
     </EditForm>
 }
@@ -178,10 +179,42 @@ else
     private bool canManageBooks;
     private bool isCheckingAccess = true;
 
-    protected override async Task OnInitializedAsync()
+    [Parameter] public int? Id { get; set; }
+    private int? savedId;
+    private bool formReady;
+    private string FormTitle => Id.HasValue ? "Редагувати книгу" : "Додати книгу";
+
+    protected override async Task OnParametersSetAsync()
     {
+        isCheckingAccess = true;
+        formReady = false;
+        StatusMessage = null;
+        SelectedFile = null;
+        TagsText = "";
+        savedId = Id;
+        BookType = BookFormHelper.PhysicalBookType;
+        BookModel = BookFormHelper.CreateEmptyModel();
         canManageBooks = await AuthApiService.IsTeacherOrAdminAsync();
         isCheckingAccess = false;
+        if (!canManageBooks) return;
+        if (Id is int id)
+        {
+            var book = await BookApiService.GetBookByIdAsync(id);
+            if (book is null)
+            {
+                SetStatus("Не вдалося відкрити книгу для редагування.", true);
+                return;
+            }
+            BookModel = new CreateBookRequest {
+                Title = book.Title, Author = book.Author, Description = book.Description,
+                Category = book.Category, Language = book.Language, Publisher = book.Publisher,
+                PublicationYear = book.PublicationYear, PageCount = book.PageCount, Isbn = book.Isbn,
+                CoverImageUrl = book.CoverImageUrl, TotalCopies = book.TotalCopies, IsDigital = book.IsDigital
+            };
+            TagsText = string.Join(", ", book.Tags);
+            BookType = book.IsDigital ? BookFormHelper.DigitalBookType : BookFormHelper.PhysicalBookType;
+        }
+        formReady = true;
     }
 
     private void HandleFileSelected(InputFileChangeEventArgs e)
@@ -208,39 +241,23 @@ else
 
             BookFormHelper.PrepareForSaving(BookModel, TagsText);
 
-            var createdBook = await BookApiService.CreateBookAsync(BookModel);
-
-            if (createdBook is null)
+            var result = await BookApiService.SaveBookAsync(savedId, BookModel);
+            if (result.Book is null)
             {
-                IsError = true;
-                StatusMessage = "Не вдалося створити книгу. Перевірте, чи ви увійшли як викладач або адмін, і чи вибрані правильні категорія та мова.";
+                SetStatus(result.Error, true);
                 return;
             }
-
+            savedId = result.Book.Id;
             if (SelectedFile is not null)
             {
-                var uploadResult = await BookApiService.UploadBookFileAsync(createdBook.Id, SelectedFile);
-
-                if (!uploadResult.Success)
+                var upload = await BookApiService.UploadBookFileAsync(result.Book.Id, SelectedFile);
+                if (!upload.Success)
                 {
-                    IsError = true;
-                    StatusMessage = $"Книгу створено, але файл не завантажився. {uploadResult.Message}";
+                    SetStatus($"Картку збережено. {upload.Message}", true);
                     return;
                 }
-
-                StatusMessage = $"Книгу успішно додано. {uploadResult.Message}";
             }
-            else
-            {
-                StatusMessage = "Книгу успішно додано.";
-            }
-
-            IsError = false;
-
-            BookModel = BookFormHelper.CreateEmptyModel();
-            BookType = BookFormHelper.PhysicalBookType;
-            TagsText = string.Empty;
-            SelectedFile = null;
+            Navigation.NavigateTo($"/books/{result.Book.Id}");
         }
         catch
         {

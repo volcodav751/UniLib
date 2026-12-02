@@ -28,7 +28,7 @@ namespace UniLibrary.Api.Services
             ];
 
             string key = _configuration["Jwt:Key"]
-                ?? "UniLibrary development JWT secret key 2026. Change this long key before real deployment.";
+                ?? throw new InvalidOperationException("Configure Jwt__Key.");
 
             SymmetricSecurityKey securityKey = new(Encoding.UTF8.GetBytes(key));
             SigningCredentials credentials = new(securityKey, SecurityAlgorithms.HmacSha256);

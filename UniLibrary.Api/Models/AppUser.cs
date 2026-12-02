@@ -1,10 +1,9 @@
-using LiteDB;
 
 namespace UniLibrary.Api.Models
 {
     public class AppUser
     {
-        [BsonId]
+
         public int Id { get; set; }
 
         public string FullName { get; set; } = string.Empty;

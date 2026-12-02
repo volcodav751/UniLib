@@ -11,5 +11,4 @@ public interface IBookFileService
     ServiceResult<BookFileDownloadResult> DownloadFile(int bookId);
     ServiceResult<BookFileDownloadResult> PreviewFile(int bookId);
     ServiceResult DeleteFile(int bookId);
-    void DeleteStoredFiles(Book book);
 }

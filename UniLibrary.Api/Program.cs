@@ -1,3 +1,5 @@
+using Npgsql;
+using Microsoft.AspNetCore.StaticFiles;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -15,17 +17,17 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
 
-string connectionString = builder.Configuration.GetConnectionString("LiteDb")
-    ?? "Filename=Unilab.db;Connection=shared";
-
-builder.Services.AddSingleton(new LiteDbContext(connectionString));
+string connectionString = builder.Configuration.GetConnectionString("UniLib")
+    ?? throw new InvalidOperationException("Configure ConnectionStrings__UniLib for PostgreSQL.");
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+builder.Services.AddScoped<PgSession>();
 
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<PdfPreviewService>();
 
-builder.Services.AddSingleton<IBookRepository, BookRepository>();
-builder.Services.AddSingleton<IUserRepository, UserRepository>();
-builder.Services.AddSingleton<IBookFileRepository, LiteDbBookFileRepository>();
+builder.Services.AddScoped<IBookRepository, BookRepository>();
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IBookFileRepository, BookFileRepository>();
 
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -33,9 +35,10 @@ builder.Services.AddScoped<IBookService, BookService>();
 builder.Services.AddScoped<IBookFileService, BookFileService>();
 
 string jwtKey = builder.Configuration["Jwt:Key"]
-    ?? "UniLibrary development JWT secret key 2026. Change this long key before real deployment.";
+    ?? throw new InvalidOperationException("Configure Jwt__Key (at least 32 bytes).");
 
 byte[] jwtKeyBytes = Encoding.UTF8.GetBytes(jwtKey);
+if (jwtKeyBytes.Length < 32) throw new InvalidOperationException("Jwt__Key must contain at least 32 bytes.");
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -85,12 +88,21 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-app.UseHttpsRedirection();
+var types = new FileExtensionContentTypeProvider();
+types.Mappings[".wasm"] = "application/wasm";
+foreach (var extension in new[] { ".dat", ".blat", ".dll", ".webcil", ".pdb" })
+    types.Mappings[extension] = "application/octet-stream";
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = types });
 app.UseCors("BlazorCors");
 
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapGet("/health", (PgSession db) =>
+    db.Scalar("SELECT to_regclass('public.book_catalog')::text") is string
+        ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503));
+app.MapFallbackToFile("index.html");
 
 app.Run();

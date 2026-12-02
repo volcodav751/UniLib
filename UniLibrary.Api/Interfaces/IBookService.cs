@@ -6,7 +6,7 @@ namespace UniLibrary.Api.Interfaces;
 
 public interface IBookService
 {
-    List<Book> GetAll();
+    List<Book> GetAll(CatalogQuery? filter = null);
     ServiceResult<Book> GetById(int id);
     List<Book> GetBooksWithActiveRentals();
     ServiceResult<Book> Create(CreateBookRequest request);

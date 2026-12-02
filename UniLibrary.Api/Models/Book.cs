@@ -1,11 +1,11 @@
-using LiteDB;
 
 namespace UniLibrary.Api.Models;
 
 public partial class Book
 {
-    [BsonId]
+
     public int Id { get; set; }
+    public int ActiveRentalCount { get; set; }
 
     public BookInfo Info { get; set; } = new();
     public BookInventory Inventory { get; set; } = new();

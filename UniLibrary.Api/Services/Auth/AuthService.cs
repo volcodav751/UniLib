@@ -1,6 +1,6 @@
 using UniLibrary.Api.Models;
 using UniLibrary.Api.Models.Requests;
-using UniLibrary.Api.Repos;
+using UniLibrary.Api.Data;
 using UniLibrary.Api.Services.Books;
 using UniLibrary.Api.Services.Common;
 using UniLibrary.Api.Services.Results;
@@ -11,24 +11,25 @@ namespace UniLibrary.Api.Services.Auth;
 public class AuthService : IAuthService
 {
     private readonly IUserRepository _users;
-    private readonly IBookRepository _books;
+    private readonly PgSession _db;
     private readonly ICurrentUserService _currentUser;
     private readonly JwtTokenService _jwtTokenService;
 
     public AuthService(
         IUserRepository users,
-        IBookRepository books,
+        PgSession db,
         ICurrentUserService currentUser,
         JwtTokenService jwtTokenService)
     {
         _users = users;
-        _books = books;
+        _db = db;
         _currentUser = currentUser;
         _jwtTokenService = jwtTokenService;
     }
 
-    public ServiceResult<AuthResponse> Register(RegisterRequest request)
+    public ServiceResult<AuthResponse> Register(RegisterRequest request) => _db.Atomic(() =>
     {
+        _db.Execute("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE");
         string fullName = request.FullName.Trim();
         string email = request.Email.Trim().ToLowerInvariant();
         string requestedRole = request.Role.Trim();
@@ -82,7 +83,7 @@ public class AuthService : IAuthService
             : "Реєстрація успішна";
 
         return ServiceResult<AuthResponse>.Ok(authResponse);
-    }
+    });
 
     public ServiceResult<AuthResponse> Login(LoginRequest request)
     {
@@ -133,8 +134,9 @@ public class AuthService : IAuthService
             .ToList();
     }
 
-    public ServiceResult<UserResponse> ApproveTeacher(int id)
+    public ServiceResult<UserResponse> ApproveTeacher(int id) => _db.Atomic(() =>
     {
+        _db.Execute("SELECT id FROM users WHERE id=@id FOR UPDATE", ("id",id));
         AppUser? user = _users.GetById(id);
 
         if (user is null)
@@ -164,10 +166,12 @@ public class AuthService : IAuthService
         }
 
         return ServiceResult<UserResponse>.Ok(JwtTokenService.ToUserResponse(user));
-    }
+    });
 
-    public ServiceResult DeleteUser(int id)
+    public ServiceResult DeleteUser(int id) => _db.Atomic(() =>
     {
+        _db.Execute("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE");
+        _db.Execute("SELECT id FROM users WHERE id=@id FOR UPDATE", ("id",id));
         AppUser? user = _users.GetById(id);
 
         if (user is null)
@@ -185,28 +189,19 @@ public class AuthService : IAuthService
             return ServiceResult.BadRequest("Не можна видалити останнього адміністратора.");
         }
 
-        ReturnActiveRentalsForDeletedUser(id);
+        if (_db.Scalar("""
+            SELECT 1 FROM book_rentals r JOIN person_snapshots p ON p.id=r.reader_snapshot_id
+            WHERE p.user_id=@id AND r.status='Active' LIMIT 1
+            """, ("id",id)) is not null)
+            return ServiceResult.BadRequest("Спершу оформіть фактичне повернення всіх книг читача.");
         _users.Delete(id);
 
         return ServiceResult.NoContent();
-    }
+    });
 
     private AppUser? GetCurrentAppUser()
     {
         int? userId = _currentUser.UserId;
         return userId is null ? null : _users.GetById(userId.Value);
-    }
-
-    private void ReturnActiveRentalsForDeletedUser(int userId)
-    {
-        foreach (Book book in _books.GetAll())
-        {
-            bool changed = BookRentalManager.MarkRentalsReturnedForUser(book, userId);
-
-            if (changed)
-            {
-                _books.Update(book);
-            }
-        }
     }
 }

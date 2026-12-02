@@ -20,3 +20,9 @@ appsettings.Production.json
 .env
 .env.local
 .env.*.local
+
+# Private database exports and local state
+db/*.sql.gz
+*.db
+*.backup
+!UniLibrary.Blazor/wwwroot/appsettings.Development.json

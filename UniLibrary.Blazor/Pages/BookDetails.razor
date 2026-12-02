@@ -63,6 +63,10 @@ else
         <strong>Опис:</strong>
         <p>@Book.Description</p>
     </div>
+    @if (CanManageRentals)
+    {
+        <a class="btn btn-outline-primary mb-3" href="/books/@Book.Id/edit">Редагувати книгу</a>
+    }
     @if (UserRoleHelper.IsAdmin(currentUser?.Role))
     {
         <div class="mb-3">

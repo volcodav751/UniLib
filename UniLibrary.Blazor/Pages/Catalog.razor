@@ -28,7 +28,7 @@
             }
             else
             {
-                <FileGrid Books="@books" Filters="@filters" />
+                <FileGrid Books="@results" />
             }
 
             <AccountPanel />
@@ -39,6 +39,8 @@
 @code {
     private UserResponse? currentUser;
     private List<Book> books = [];
+    private List<Book> results = [];
+    private int filterVersion;
     private CatalogFilters filters = new();
     private bool isLoading = true;
     private string? errorMessage;
@@ -55,6 +57,7 @@
             }
 
             books = await BookApiService.GetBooksAsync();
+            results = books;
         }
         catch
         {
@@ -66,11 +69,21 @@
         }
     }
 
-    private Task OnFiltersChanged(CatalogFilters updatedFilters)
+    private async Task OnFiltersChanged(CatalogFilters updatedFilters)
     {
         filters = updatedFilters;
-        StateHasChanged();
-        return Task.CompletedTask;
+        int version = ++filterVersion;
+        try
+        {
+            var matches = filters.HasAnyActiveFilter ? await BookApiService.GetBooksAsync(filters) : books;
+            if (version != filterVersion) return;
+            results = matches;
+            errorMessage = null;
+        }
+        catch
+        {
+            if (version == filterVersion) errorMessage = "Не вдалося виконати пошук. Спробуйте ще раз.";
+        }
     }
 
     private void GoLogin()

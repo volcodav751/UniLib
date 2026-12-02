@@ -1,0 +1,11 @@
+**/bin
+**/obj
+**/.vs
+.git
+.env
+db
+docs
+tools
+**/*.db
+**/*.backup
+**/*.user

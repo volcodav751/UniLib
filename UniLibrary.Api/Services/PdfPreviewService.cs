@@ -54,12 +54,15 @@ namespace UniLibrary.Api.Services
                 ProcessStartInfo startInfo = new()
                 {
                     FileName = converterPath,
-                    Arguments = $"--headless --convert-to pdf --outdir \"{outputDirectory}\" \"{inputPath}\"",
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     CreateNoWindow = true
                 };
+
+                startInfo.ArgumentList.Add("-env:UserInstallation=" + new Uri(Path.Combine(tempRoot, "profile")).AbsoluteUri);
+                foreach (string argument in new[] { "--headless", "--convert-to", "pdf", "--outdir", outputDirectory, inputPath })
+                    startInfo.ArgumentList.Add(argument);
 
                 using Process process = new()
                 {

@@ -25,9 +25,28 @@ public class BookApiService
         _authApiService = authApiService;
     }
 
-    public Task<List<Book>> GetBooksAsync()
+    public async Task<List<Book>> GetBooksAsync(CatalogFilters? filters = null)
     {
-        return GetListAsync<Book>("api/books");
+        var query = new List<string>();
+        void Add(string key, string value) => query.Add(key + "=" + Uri.EscapeDataString(value));
+        if (filters is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(filters.SearchQuery)) Add("Search", filters.SearchQuery.Trim());
+            foreach (string value in filters.SelectedCategories) Add("Categories", value);
+            foreach (string value in filters.SelectedLanguages) Add("Languages", value);
+            foreach (string value in filters.SelectedYears) Add("Years", value);
+            foreach (string value in filters.SelectedFormats) Add("Formats", value);
+            if (filters.OnlyAvailable) Add("OnlyAvailable", "true");
+            if (filters.OnlyDigital) Add("OnlyDigital", "true");
+            if (filters.OnlyPhysical) Add("OnlyPhysical", "true");
+            if (filters.OnlyRented) Add("OnlyRented", "true");
+            if (filters.OnlyWithFile) Add("OnlyWithFile", "true");
+        }
+        string url = query.Count == 0 ? "api/books" : "api/books?" + string.Join("&", query);
+        using var request = await _authApiService.CreateAuthorizedRequestAsync(HttpMethod.Get, url);
+        using var response = await _httpClient.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<Book>>(JsonOptions) ?? [];
     }
 
     public Task<List<Book>> GetActiveRentalBooksAsync()
@@ -40,10 +59,12 @@ public class BookApiService
         return GetAsync<Book>($"api/books/{id}");
     }
 
-    public async Task<Book?> CreateBookAsync(CreateBookRequest request)
+    public async Task<(Book? Book, string Error)> SaveBookAsync(int? id, CreateBookRequest request)
     {
-        var result = await SendJsonAsync<Book>(HttpMethod.Post, "api/books", request);
-        return result.Value;
+        var method = id.HasValue ? HttpMethod.Put : HttpMethod.Post;
+        string url = id.HasValue ? $"api/books/{id}" : "api/books";
+        var result = await SendJsonAsync<Book>(method, url, request);
+        return (result.Value, result.Message);
     }
 
     public async Task<(bool Success, string Message)> UploadBookFileAsync(int id, IBrowserFile file)

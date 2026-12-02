@@ -26,9 +26,9 @@ public class BooksController : ControllerBase
     }
 
     [HttpGet]
-    public ActionResult<List<Book>> GetAll()
+    public ActionResult<List<Book>> GetAll([FromQuery] CatalogQuery filter)
     {
-        return Ok(_bookService.GetAll());
+        return Ok(_bookService.GetAll(filter));
     }
 
     [HttpGet("{id:int}")]
@@ -87,6 +87,8 @@ public class BooksController : ControllerBase
     }
 
     [Authorize(Roles = UserRoles.TeacherOrAdmin)]
+    [RequestSizeLimit(BookFileService.MaxFileSize + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = BookFileService.MaxFileSize + 1024 * 1024)]
     [HttpPost("{id:int}/file")]
     public async Task<ActionResult<BookFileUploadResponse>> UploadFile(int id, [FromForm] UploadBookFileRequest request)
     {
